@@ -66,6 +66,8 @@ kbd{font:600 10px/1.4 inherit;font-family:inherit;color:var(--muted);background:
 .cb{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-top:2px;border:2px solid var(--line);border-radius:6px;color:var(--on-accent);background:var(--paper)}
 .cb.on{background:var(--purple);border-color:var(--purple)}
 #status{display:flex;flex-wrap:wrap;gap:2px 14px;padding:0 24px 10px;color:var(--muted);font-size:12px}
+#status{align-items:center}
+#status .btn{padding:3px 12px;font-size:12px;min-height:0}
 
 /* agenda: due pagine affiancate */
 #book{flex:1;min-height:0;margin:16px 18px 8px;display:grid;grid-template-columns:1fr 1fr 34px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 6px 18px rgba(0,0,0,.05)}
@@ -174,6 +176,7 @@ form textarea{min-height:90px;resize:vertical}
  #list{max-height:none;overflow:visible}
  #selbar{position:sticky;bottom:0;flex-wrap:wrap;padding-left:16px;padding-right:16px}
  #status{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ #status.pend{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding-top:8px}
 }
 @media (max-width:600px){
  .row{grid-template-columns:minmax(0,1fr) 16px}
@@ -238,7 +241,7 @@ form textarea{min-height:90px;resize:vertical}
   </div>
  </div>
  </div>
- <input type="file" id="fileIn" accept=".xlsx" hidden>
+ <input type="file" id="fileIn" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 </div>
 <div id="book">
  <section class="page" id="left" aria-label="Elenco">
@@ -332,7 +335,8 @@ const CANON = { nome: 'Nome', cognome: 'Cognome', telefono: 'Telefono', email: '
 const KEYS = Object.keys(CANON);
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const S = {
-  canEdit: !!(window.showOpenFilePicker && window.showSaveFilePicker),
+  fsa: !!(window.showOpenFilePicker && window.showSaveFilePicker),
+  dirty: false,
   booting: true, loaded: false, readOnly: false, handle: null, pending: null, fileName: '',
   wb: null, sheetName: 'Contatti', cols: [], items: [], lastMod: 0, lastSaved: null, saving: false,
   origBuf: null, warnUnexpected: [], backupAsked: false, missingCols: [],
@@ -518,7 +522,7 @@ function applyLoaded(p, info, opts) {
   Object.assign(S, {
     loaded: true, wb: p.wb, sheetName: p.sheetName, cols: p.cols, items: p.items, warnUnexpected: p.warn, missingCols: p.missingCols,
     handle: info.handle, pending: null, fileName: info.name, lastMod: info.lastMod, origBuf: info.buf,
-    readOnly: !info.handle || !S.canEdit, backupAsked: sameFile && S.backupAsked, selMode: false, sel: new Set()
+    readOnly: !info.handle && S.fsa, dirty: false, backupAsked: sameFile && S.backupAsked, selMode: false, sel: new Set()
   });
   if (!sameFile) S.lastSaved = null;
   const byId = prevSig ? contacts().find(c => sigOf(c) === prevSig) : null;
@@ -539,9 +543,30 @@ function applyLoaded(p, info, opts) {
   }
   $('#q').focus();
 }
+/* Senza File System Access API (iPhone): le modifiche restano nella pagina finché non si condivide il file. Prima di aprirne un altro si chiede. */
+async function guardFile() {
+  if (S.fsa || !S.dirty) return true;
+  const a = await ask('Modifiche non salvate nel file', 'Hai modifiche che non sono ancora nel file Excel. Se continui, le perdi.',
+    [{ id: 'go', label: 'Continua senza salvare', cls: 'danger' }, { id: 'no', label: 'Annulla', cls: 'pri' }]);
+  return a === 'go';
+}
+async function saveShared() {
+  if (!S.loaded || S.saving) return;
+  try {
+    const data = encodeWorkbook(S.items, S.wb, S.sheetName, S.cols);
+    const file = new File([data], S.fileName || 'rubrica.xlsx', { type: XLSX_MIME });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else downloadBlob(data, S.fileName || 'rubrica.xlsx');
+    S.dirty = false; S.lastSaved = new Date(); renderStatus();
+  } catch (e) {
+    if (e && e.name === 'AbortError') return; // l'utente ha chiuso il foglio di condivisione: restano le modifiche da salvare
+    await notify('Impossibile salvare il file', describeError(e));
+  }
+}
 async function openExcel() {
   if (!(await guardDirty())) return;
-  if (!S.canEdit) { $('#fileIn').value = ''; $('#fileIn').click(); return; }
+  if (!(await guardFile())) return;
+  if (!S.fsa) { $('#fileIn').value = ''; $('#fileIn').click(); return; }
   let hs;
   try {
     [hs] = await window.showOpenFilePicker({ id: 'rubrica', multiple: false, types: [{ description: 'File Excel', accept: { [XLSX_MIME]: ['.xlsx'] } }] });
@@ -553,6 +578,7 @@ async function reloadFile(opts) {
   opts = opts || {};
   if (!S.loaded && !S.pending) return;
   if (!opts.keepForm && !(await guardDirty())) return;
+  if (!opts.keepForm && !(await guardFile())) return;
   if (!S.handle) { if (S.pending) return resumePending(); return openExcel(); }
   await loadHandle(S.handle, opts);
 }
@@ -591,8 +617,14 @@ async function freeFileName(dir) {
   throw new Error('Troppi file «rubrica» nella cartella.');
 }
 async function createExcel() {
-  if (!S.canEdit) return;
   if (!(await guardDirty())) return;
+  if (!(await guardFile())) return;
+  if (!S.fsa) {
+    const cols = KEYS.map(k => ({ key: k, j: -1, title: CANON[k] }));
+    const data = encodeWorkbook([], XLSX.utils.book_new(), 'Contatti', cols);
+    applyLoaded(parseWorkbook(data), { name: 'rubrica.xlsx', handle: null, lastMod: 0, buf: null }, {});
+    return;
+  }
   let hs;
   try {
     const dir = await getExcelDir();
@@ -641,6 +673,11 @@ async function confirmBackup() {
 }
 /* Scrive gli elementi nel file. Aggiorna lo stato solo a scrittura riuscita. */
 async function writeItems(items) {
+  if (!S.fsa) { // senza scrittura diretta: si aggiorna la pagina, il file si condivide con «Salva file»
+    encodeWorkbook(items, S.wb, S.sheetName, S.cols);
+    S.items = items; S.missingCols = []; S.cols.forEach(c => { if (c.j < 0) c.j = -2; }); S.dirty = true;
+    return;
+  }
   if (!S.handle || S.readOnly) throw new Error('Il file è aperto in sola consultazione.');
   // Permesso e lettura della data del file partono subito, mentre la pagina prepara i dati da scrivere: le due cose si sovrappongono.
   const check = (async () => {
@@ -666,7 +703,7 @@ async function writeItems(items) {
 }
 /* Restituisce 'ok', 'cancel', 'conflict' o un messaggio d'errore. */
 async function persist(items) {
-  if (!(await confirmBackup())) return { r: 'cancel' };
+  if (S.fsa && !(await confirmBackup())) return { r: 'cancel' };
   S.saving = true; renderStatus();
   try { await writeItems(items); return { r: 'ok' }; }
   catch (e) {
@@ -879,13 +916,17 @@ function visibleList() {
     matches(c, tokens));
 }
 function renderStatus() {
-  const st = $('#status'); st.textContent = '';
+  const st = $('#status'); st.textContent = ''; st.classList.toggle('pend', !!(S.dirty && !S.fsa));
   if (S.booting) return;
   if (!S.loaded) { st.append(h('span', { text: S.pending ? 'File «' + S.pending.name + '»: serve il permesso per riaprirlo' : 'Nessun file aperto' })); return; }
   const n = contacts().length;
   st.append(h('span', { text: filterCount() ? S.visCount + ' di ' + n + (n === 1 ? ' contatto' : ' contatti') : n + (n === 1 ? ' contatto' : ' contatti') }));
-  if (S.saving) st.append(h('span', { id: 'saved', text: 'Salvataggio in corso' }));
-  else if (S.lastSaved) st.append(h('span', { id: 'saved', text: 'Salvato alle ' + fmtTime(S.lastSaved) }));
+  if (S.dirty && !S.fsa) {
+    st.append(h('span', { id: 'saved', text: 'Modifiche non salvate nel file' }));
+    st.append(h('button', { type: 'button', class: 'btn', id: 'bShare', text: 'Salva file', onclick: saveShared }));
+  }
+  else if (S.saving) st.append(h('span', { id: 'saved', text: 'Salvataggio in corso' }));
+  else if (S.lastSaved) st.append(h('span', { id: 'saved', text: (S.fsa ? 'Salvato alle ' : 'File condiviso alle ') + fmtTime(S.lastSaved) }));
   if (S.readOnly) st.append(h('span', { text: 'Sola consultazione' }));
 }
 const FILTERS = [
@@ -916,17 +957,16 @@ function syncFilters() {
 function filtOpen(on) { if (on && $('#bFilt').disabled) return; $('#flist').hidden = !on; $('#bFilt').setAttribute('aria-expanded', String(on)); }
 function renderButtons() {
   syncFilters();
-  const can = S.loaded && S.canEdit && !S.readOnly;
+  const can = S.loaded && !S.readOnly;
   $('#bNew').disabled = !can;
   $('#bReload').disabled = !(S.loaded || S.pending);
-  $('#bCreate').disabled = !S.canEdit;
   $('#bCopy').disabled = !S.loaded;
   $('#bSelect').disabled = !can;
 }
 function renderNotes() {
   const n = $('#notes'); n.textContent = '';
-  if (!S.canEdit) n.append(h('div', { class: 'note', text: 'Questo browser non permette di modificare i file: la rubrica si può solo consultare. Per aggiungere, modificare o eliminare contatti usa Microsoft Edge o Google Chrome.' }));
   if (!S.loaded) return;
+  if (!S.fsa) n.append(h('div', { class: 'note', text: 'Su questo dispositivo non si può scrivere direttamente nel file. Le modifiche restano qui finché tocchi «Salva file» in fondo alla pagina: si apre la condivisione, per esempio per salvarlo in File e sostituire quello vecchio.' }));
   const orph = S.items.filter(x => x.kind === 'o');
   if (orph.length) n.append(h('div', { class: 'note', text: orph.length + (orph.length === 1 ? ' riga senza nome né cognome non è mostrata' : ' righe senza nome né cognome non sono mostrate') + ' (riga Excel ' + orph.map(o => o.row).join(', ') + '). Restano nel file: non vengono cancellate.' }));
   if (S.missingCols.length) n.append(h('div', { class: 'note', text: 'Nel file mancano le colonne ' + S.missingCols.join(', ') + ': verranno aggiunte al primo salvataggio.' }));
@@ -983,7 +1023,7 @@ function renderCard() {
     const acts = h('div', { class: 'acts' });
     if (S.pending) acts.append(h('button', { type: 'button', class: 'btn pri', text: 'Riapri «' + S.pending.name + '»', onclick: resumePending }));
     acts.append(h('button', { type: 'button', class: 'btn' + (S.pending ? '' : ' pri'), text: 'Apri Excel', onclick: openExcel }));
-    if (S.canEdit) acts.append(h('button', { type: 'button', class: 'btn', text: 'Crea nuovo Excel', onclick: createExcel }));
+    acts.append(h('button', { type: 'button', class: 'btn', text: 'Crea nuovo Excel', onclick: createExcel }));
     box.append(h('div', { class: 'emptylist welcome' },
       h('p', { text: S.pending ? 'Per riaprire l\'ultimo file serve il tuo consenso.' : 'Apri il tuo file Excel oppure creane uno nuovo.' }), acts));
     return;
@@ -1062,13 +1102,13 @@ document.addEventListener('keydown', e => {
   if (S.selMode) exitSel(); else if (S.mode === 'form') cancelForm(); else if (S.mode === 'view') closeCard();
 });
 $('#bExcel').addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); menuOpen(true); $('#xlist').querySelector('button').focus(); } });
-window.addEventListener('beforeunload', e => { if (formDirty()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (formDirty() || (S.dirty && !S.fsa)) { e.preventDefault(); e.returnValue = ''; } });
 
 (async function init() {
   renderAll();
   $('#q').focus();
   try {
-    if (!S.canEdit) return;
+    if (!S.fsa) return;
     const hs = await kvGet('handle');
     if (!hs) return;
     try {

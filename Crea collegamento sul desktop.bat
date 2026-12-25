@@ -4,12 +4,12 @@ rem Funziona da qualunque posto: usa i percorsi relativi a questo file, che sta 
 rem Se sposti la cartella della rubrica, riesegui questo file.
 rem Si apre in una scheda normale del browser (senza --app: la finestra --app mostrava la favicon sgranata).
 setlocal
-set "RUBRICA=%~dp0rubrica\index.html"
+set "RUBRICA=%~dp0docs\index.html"
 set "ICONA=%~dp0icon\rubrica.ico"
 
 if not exist "%RUBRICA%" (
-  echo Non trovo rubrica\index.html accanto a questo file.
-  echo Lascia questo file nella cartella principale della rubrica, insieme alle cartelle rubrica, excel e icon.
+  echo Non trovo docs\index.html accanto a questo file.
+  echo Lascia questo file nella cartella principale della rubrica, insieme alle cartelle docs, excel e icon.
   pause
   exit /b 1
 )
