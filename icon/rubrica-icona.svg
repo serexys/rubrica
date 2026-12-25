@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Sfondo esterno squircle -->
+  <rect x="64" y="64" width="896" height="896" rx="230" ry="230" fill="#F3EFE2"/>
+
+  <!-- Linguette laterali (Tabs) -->
+  <g id="tabs">
+    <rect x="708" y="246" width="128" height="128" rx="30" ry="30" fill="#C48341"/>
+    <rect x="708" y="405" width="128" height="128" rx="30" ry="30" fill="#E0A15B"/>
+    <rect x="708" y="564" width="128" height="128" rx="30" ry="30" fill="#EAC188"/>
+  </g>
+
+  <!-- Corpo della rubrica -->
+  <g id="notebook">
+    <!-- Cornice principale ottanio -->
+    <rect x="184" y="186" width="552" height="652" rx="70" ry="70" fill="#21838D"/>
+    <!-- Dorso sinistro più scuro -->
+    <path d="M 254 186 H 326 V 838 H 254 A 70 70 0 0 1 184 768 V 256 A 70 70 0 0 1 254 186 Z" fill="#17616E"/>
+    <!-- Pagina interna avorio -->
+    <rect x="368" y="232" width="318" height="558" rx="32" ry="32" fill="#FAF8F0"/>
+  </g>
+
+  <!-- Pinocchio stilizzato (senza cappellino) -->
+  <g id="pinocchio">
+    <!-- Maglia rossa -->
+    <path d="M 384 790 V 706 C 384 656 436 626 527 626 C 618 626 670 656 670 706 V 790 Z" fill="#BC342F"/>
+
+    <!-- Collo -->
+    <rect x="502" y="588" width="50" height="58" rx="14" fill="#D59A5E"/>
+
+    <!-- Colletto bianco -->
+    <path d="M 434 636 L 527 688 L 620 636 L 576 612 L 527 646 L 478 612 Z" fill="#FFFFFF"/>
+
+    <!-- Fiocchetto verde scuro -->
+    <g fill="none" stroke="#185C62" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 527 654 C 500 668 482 694 494 714 C 506 730 522 702 527 654 Z"/>
+      <path d="M 527 654 C 554 668 572 694 560 714 C 548 730 532 702 527 654 Z"/>
+      <path d="M 522 666 C 510 704 504 728 496 748"/>
+      <path d="M 532 666 C 544 704 550 728 558 748"/>
+    </g>
+
+    <!-- Viso -->
+    <ellipse cx="527" cy="482" rx="126" ry="122" fill="#E6B47B"/>
+
+    <!-- Guance rosate -->
+    <circle cx="438" cy="524" r="26" fill="#E88B83" opacity="0.72"/>
+    <circle cx="616" cy="524" r="26" fill="#E88B83" opacity="0.72"/>
+
+    <!-- Capelli scuri: calotta piena con linea laterale continua e singola punta morbida -->
+    <path d="M 402 496 C 394 396 446 322 527 322 C 612 322 664 394 654 494 C 640 462 612 436 576 426 C 580 442 574 454 562 460 C 538 432 494 422 454 434 C 428 442 410 466 402 496 Z" fill="#2A201E"/>
+
+    <!-- Occhi -->
+    <circle cx="472" cy="482" r="26" fill="#FFFFFF"/>
+    <circle cx="475" cy="484" r="12" fill="#2A201E"/>
+    <circle cx="582" cy="482" r="26" fill="#FFFFFF"/>
+    <circle cx="579" cy="484" r="12" fill="#2A201E"/>
+
+    <!-- Sorriso -->
+    <path d="M 502 552 C 512 564 538 564 548 552" fill="none" stroke="#2A201E" stroke-width="9" stroke-linecap="round"/>
+
+    <!-- Naso lungo di Pinocchio -->
+    <polygon points="522,494 684,536 520,526" fill="#D58547"/>
+  </g>
+</svg>
